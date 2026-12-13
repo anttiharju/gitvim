@@ -14,6 +14,28 @@ fn rapid_escape_before_command_returns_to_normal_mode() {
 }
 
 #[test]
+fn rebase_screen_matches_vim_terminal_colors() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("git-rebase-todo");
+    fs::write(
+        &path,
+        "pick abc1234 # Fix 界\nupdate-ref refs/heads/main\n# Rebase abc1234..def5678 onto def5678\n",
+    )
+    .unwrap();
+    let mut editor = Editor::open(&path).unwrap();
+    let mut frame = Vec::new();
+    crate::screen::draw(&mut editor, (80, 8), &mut frame).unwrap();
+    let screen = String::from_utf8(frame).unwrap();
+    assert!(screen.contains("\x1b[38;5;2mpick"));
+    assert!(screen.contains("\x1b[38;5;1m# Fix 界"));
+    assert!(screen.contains("\x1b[39mupdate-ref refs/heads/main"));
+    assert!(screen.contains("\x1b[38;5;4m# Rebase "));
+    assert!(screen.contains("\x1b[38;5;4m.."));
+    assert_eq!(screen.matches("\x1b[38;5;6mabc1234").count(), 2);
+    assert_eq!(screen.matches("\x1b[38;5;6mdef5678").count(), 2);
+}
+
+#[test]
 fn screen_wraps_wide_characters_and_escapes_control_bytes() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("COMMIT_EDITMSG");

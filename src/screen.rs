@@ -65,6 +65,47 @@ fn footer(editor: &Editor, width: usize, row: usize, col: usize, position: &str,
     })
 }
 
+fn rebase_colors(line: &str) -> Vec<Color> {
+    let mut colors = vec![Color::Reset; line.len()];
+    let action = line.split_whitespace().next().unwrap_or("");
+    let comment = line.trim_start().starts_with('#');
+    if comment {
+        colors.fill(Color::DarkBlue);
+    } else if line.starts_with(action) {
+        colors[..action.len()].fill(match action {
+            "p" | "pick" => Color::DarkGreen,
+            "e" | "edit" | "b" | "break" => Color::DarkMagenta,
+            "d" | "drop" | "noop" => Color::DarkBlue,
+            "r" | "reword" | "s" | "squash" | "f" | "fixup" | "x" | "exec" | "m" | "merge" | "l" | "label" | "t" | "reset" => Color::DarkYellow,
+            _ => Color::Reset,
+        });
+        if matches!(action, "exec" | "x") {
+            return colors;
+        }
+    }
+    let mut summary = false;
+    let mut start = 0;
+    for (end, separator) in line.char_indices().chain([(line.len(), ' ')]) {
+        if separator.is_alphanumeric() || separator == '_' {
+            continue;
+        }
+        let word = &line[start..end];
+        if word.len() >= 7 && word.bytes().all(|b| b.is_ascii_hexdigit()) {
+            colors[start..end].fill(Color::DarkCyan);
+            if !comment && !summary {
+                let rest = line[end..].trim_start();
+                colors[line.len() - rest.len()..].fill(Color::DarkRed);
+                summary = true;
+            }
+        }
+        start = end + separator.len_utf8();
+    }
+    if summary && line.ends_with(" # empty") {
+        colors[line.len() - "# empty".len()..].fill(Color::DarkBlue);
+    }
+    colors
+}
+
 pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::Result<()> {
     let (width, height) = (size.0 as usize, size.1.saturating_sub(2) as usize);
     if height == 0 || width < 6 {
@@ -101,9 +142,7 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
         let mut x = gutter;
         let mut column = 0;
         let mut style = (Color::Reset, false);
-        let action_end = line.find(char::is_whitespace).unwrap_or(line.len());
-        let hash = line[action_end..].trim_start();
-        let hash_end = line.len() - hash.trim_start_matches(|c: char| c.is_ascii_hexdigit()).len();
+        let colors = editor.rebase.then(|| rebase_colors(line));
         let selected_bytes = if let Some(block) = &block {
             index.checked_sub(block.first_line).and_then(|n| block.rows.get(n)).cloned()
         } else {
@@ -127,13 +166,11 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
             if byte == cursor {
                 point = (x, rows.len());
             }
-            let color = if line.starts_with('#') {
+            let color = if let Some(colors) = &colors {
+                colors[offset]
+            } else if line.starts_with('#') {
                 Color::DarkCyan
-            } else if editor.rebase && offset < action_end {
-                Color::DarkGreen
-            } else if editor.rebase && offset < hash_end {
-                Color::DarkRed
-            } else if !editor.rebase && index == 0 && column >= 50 {
+            } else if index == 0 && column >= 50 {
                 Color::Red
             } else {
                 Color::Reset
