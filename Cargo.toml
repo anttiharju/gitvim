@@ -1,16 +1,21 @@
 [package]
 license = "MIT"
-description = "rust-starter is a template for my Rust projects to make it easier to start new ones."
-homepage = "https://anttiharju.dev/rust-starter/"
-repository = "https://github.com/anttiharju/rust-starter"
+description = "A Vim-style terminal editor for Git commit messages and interactive rebases."
+homepage = "https://anttiharju.dev/gitvim/"
+repository = "https://github.com/anttiharju/gitvim"
 readme = "docs/README.md"
-name = "rust-starter"
+name = "gitvim"
 edition = "2024"
 include = ["src/**", "tests/**"]
 
 [dependencies]
 anstyle = { version = "1.0" }
 clap = { version = "4.6", features = ["cargo", "derive"] }
+crossterm = "0.29"
+crossterm-vim = "0.1.2"
+tempfile = "3"
+unicode-width = "0.2"
+vimcore = "0.1.30"
 
 [dev-dependencies]
 assert_cmd = "2.2"
