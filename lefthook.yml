@@ -1,0 +1,74 @@
+output:
+  - success
+  - failure
+
+all:
+  jobs:
+    - run: lefthook run pre-commit --all-files --no-stage-fixed && lefthook run pre-push --all-files
+
+pre-push:
+  parallel: true
+  jobs:
+    - glob: "{.cargo/*,src/*,tests/*,Cargo.lock,Cargo.toml}"
+      run: cargo test --all-features
+    - glob: "*.rs"
+      run: cargo clippy -- --deny warnings
+
+# Match to plan.yml
+pre-commit:
+  parallel: true
+  jobs:
+    - glob: "{.cargo/*,src/*,tests/*,Cargo.lock,Cargo.toml}"
+      run: cargo build --all-features
+
+    - glob: "*.rs"
+      run: cargo fmt
+      stage_fixed: true
+
+    - glob: "*.rs"
+      run: cargo clippy --fix --allow-staged --allow-dirty
+      stage_fixed: true
+
+    - name: action-validator
+      run: git ls-files -z '.github/workflows/*.yml' '*/action.yml' ':(exclude).github/workflows/build.yml' | xargs --null action-validator --verbose
+
+    - name: actionlint
+      glob: "{.github/actionlint.yml,.github/*/*.yml}"
+      run: git ls-files -z '.github/workflows/*.yml' | xargs --null actionlint -color
+
+    # https://github.com/anttiharju/relcheck
+    - name: relcheck
+      run: relcheck all
+
+    - name: editorconfig-checker
+      run: editorconfig-checker {staged_files}
+
+    - name: Keep .yml
+      glob: "*.yaml"
+      run: echo "You are trying to commit .yaml files. Please use .yml instead for the following files:" && echo {staged_files} && exit 1
+
+    - name: prettier
+      glob: "{*.yml,*.md}"
+      run: prettier --write --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+
+    - name: rubocop
+      glob: "{*.rb}"
+      run: .release/render.sh homebrew-tap && find .release/homebrew-tap/.output -name "*.rb" -type f -exec rubocop {} \;
+
+    - name: shellcheck
+      glob: "{*.sh,.shellcheckrc}"
+      run: git ls-files -z '*.sh' | xargs --null shellcheck --color=always
+
+    - name: nixfmt
+      glob: "*.nix"
+      exclude: "*/template.nix"
+      run: nixfmt {staged_files}
+      stage_fixed: true
+
+    - glob: "{docs/*,zensical.toml,flake.nix,flake.lock}"
+      run: zensical build --strict
+
+    - name: zizmor
+      glob: "{.github/workflows/*.yml,*/action.yml,flake.nix,flake.lock}"
+      run: zizmor .

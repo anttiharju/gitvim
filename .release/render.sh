@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")" # normalize working directory so caller wd does not matter
+
+# Validate pkg as enum
+pkg="${1:-}"
+shift
+if [[ -z "$pkg" ]] || [[ ! -d "$pkg" ]]; then
+  pkgs=(*/)
+  pkgs=("${pkgs[@]%/}")
+  echo "Usage: $0 <package> [--no-cache] [--output|-o <path>]"
+  echo "Valid packages: ${pkgs[*]}"
+  exit 1
+fi
+
+# Parse flags
+output=".release/$pkg/.output"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --no-cache) export NO_CACHE=1; shift ;;
+    --output|-o) output="$2"; shift 2 ;;
+    *) echo "Error: Unknown param: $1" >&2; exit 1 ;;
+  esac
+done
+
+infer_repository() {
+  #remote_url=https://example.com/owner/repository.git
+  #remote_url=git@example.com:owner/repository.git
+  remote_url="$(git remote get-url origin)"
+
+  local normalized_url="${remote_url/://}"
+  local temp="${normalized_url%/*}"
+  owner="$(basename "$temp")"
+
+  repo="$(basename --suffix .git "$remote_url")"
+  export GITHUB_REPOSITORY="$owner/$repo"
+}
+
+# Setup env
+tag="$(git for-each-ref --sort=-creatordate --count=1 --format='%(refname:strip=2)' refs/tags)"
+export TAG="${tag:-v0.0.0}"
+export VERSION="${TAG#v}"
+export CHECKSUM_MODE="${CHECKSUM_MODE:-}"
+if [[ -z "$CHECKSUM_MODE" && -z "$tag" ]]; then
+  CHECKSUM_MODE=bootstrap
+fi
+if [[ "$CHECKSUM_MODE" = local ]]; then
+  export NO_CACHE=1
+fi
+if [[ -z "${GITHUB_SHA:-}" ]]; then
+  GITHUB_SHA="$(git rev-parse "${tag:-HEAD}^{commit}")"
+  export GITHUB_SHA
+fi
+
+[[ -z "${GITHUB_REPOSITORY:-}" ]] && infer_repository
+
+# Paths
+cache="$pkg/values.cache"
+cache_key="$pkg/template.cache"
+repo_root="$(git rev-parse --show-toplevel)"
+
+# Check if values.sh changed
+calculate_key() {
+  local pkg="$1"
+  content=$(git log -1 --format=%H -- "$repo_root/.release/$pkg" "$repo_root/.release/render.sh")
+  tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "no_tag")
+  echo "$tag-$content"
+}
+
+if [[ -f "$cache_key" ]]; then
+  current_key=$(calculate_key "$pkg")
+  previous_key=$(cat "$cache_key")
+  [[ "$current_key" != "$previous_key" ]] && export NO_CACHE=1
+else
+  export NO_CACHE=1
+fi
+
+# Render
+calculate_key "$pkg" > "$cache_key"
+if [[ -f "$cache" && -z "${NO_CACHE:-}" && ! "$pkg/values.sh" -nt "$cache" ]]; then
+  cat "$cache"
+else
+  # shellcheck source=/dev/null
+  source "$pkg/values.sh" | tee "$cache"
+fi
+
+cd -P "$pkg"
+# shellcheck source=/dev/null
+source "values.cache"
+filename="$PKG_FILENAME"
+ext="$PKG_EXTENSION"
+[[ "$output" == /* ]] || output="$repo_root/$output"
+mkdir -p "$output"
+envsubst -i "template.$ext" -no-unset -no-empty > "$output/$filename.$ext"
+if [[ "$pkg" == nur-packages ]]; then
+  cp "$repo_root/Cargo.lock" "$repo_root/LICENSE" "$output/"
+fi
