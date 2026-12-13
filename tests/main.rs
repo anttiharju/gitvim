@@ -1,6 +1,14 @@
 use assert_cmd::cargo::cargo_bin_cmd;
 
 #[test]
+fn version_includes_build_time() {
+    let expected = concat!("gitvim ", env!("CARGO_PKG_VERSION"), " built on ", env!("BUILD_TIME"), "\n");
+    for flag in ["-V", "--version"] {
+        cargo_bin_cmd!("gitvim").arg(flag).assert().success().stdout(expected).stderr("");
+    }
+}
+
+#[test]
 fn requires_one_file() {
     cargo_bin_cmd!("gitvim").assert().code(2);
     cargo_bin_cmd!("gitvim").args(["one", "two"]).assert().code(2);

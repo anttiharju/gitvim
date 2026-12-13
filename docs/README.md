@@ -7,6 +7,8 @@ I want the same keys without the wait.
 It runs as a single Rust binary and needs no Vim installation or configuration file.
 The Nix package provides `gitvim` and `vim`. Both commands start gitvim.
 
+`-V` and `--version` show the version and UTC build time. The NUR package uses the source commit time instead.
+
 ```sh
 git config --global core.editor gitvim
 git config --global sequence.editor gitvim
