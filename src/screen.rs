@@ -25,15 +25,37 @@ fn clipped(text: &str, width: usize) -> String {
         .collect()
 }
 
+fn keep_end(text: &str, width: usize) -> String {
+    let text = clipped(text, usize::MAX);
+    if text.width() <= width {
+        return text;
+    }
+    if width == 0 {
+        return String::new();
+    }
+    let mut used = 1;
+    let mut start = text.len();
+    for (index, ch) in text.char_indices().rev() {
+        used += ch.width().unwrap_or(0);
+        if used > width {
+            break;
+        }
+        start = index;
+    }
+    format!("<{}", &text[start..])
+}
+
 fn footer(editor: &Editor, width: usize, row: usize, col: usize, position: &str, out: &mut Vec<u8>) -> io::Result<Option<usize>> {
     let edit = &editor.edit;
     let modified = if editor.modified() { " [+]" } else { "" };
-    let ruler = format!("{},{}    {position:>3}", row + 1, col);
-    let available = width.saturating_sub(ruler.len().max(17));
-    let name = clipped(&format!("{}{modified}", edit.host().name), available);
+    let field = (width / 2).min(18).saturating_sub(3);
+    let ruler = format!("{:<field$}{position:>3}", format!("{},{}", row + 1, col));
+    let available = width.saturating_sub(ruler.len() + 1);
+    let name = keep_end(&format!("{}{modified}", edit.host().name), available);
     let padding = width.saturating_sub(name.width() + ruler.len());
     queue!(
         out,
+        SetAttribute(Attribute::Bold),
         SetAttribute(Attribute::Reverse),
         Print(name),
         Print(" ".repeat(padding)),
@@ -52,7 +74,11 @@ fn footer(editor: &Editor, width: usize, row: usize, col: usize, position: &str,
             mode => format!("-- {mode} --"),
         };
         let showcmd = edit.showcmd();
-        let message = clipped(&message, width.saturating_sub(showcmd.width()));
+        let message = if edit.mode_indicator().is_empty() && message.starts_with('"') {
+            keep_end(&message, width.saturating_sub(12))
+        } else {
+            clipped(&message, width.saturating_sub(showcmd.width()))
+        };
         let pad = width.saturating_sub(message.width() + 11);
         queue!(
             out,
@@ -125,11 +151,13 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
     let mut rows = Vec::new();
     let mut point = (gutter, 0);
     let mut last = top;
+    let mut incomplete = false;
     for index in top..count {
         if rows.len() >= height && index > current {
             break;
         }
         last = index;
+        let first_row = rows.len();
         let line = buf.line(index);
         let start = buf.line_start(index);
         let mut row = Vec::new();
@@ -160,7 +188,12 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
                 rows.push(row);
                 row = Vec::new();
                 x = gutter;
-                queue!(row, Print(" ".repeat(gutter)))?;
+                queue!(
+                    row,
+                    SetForegroundColor(Color::DarkYellow),
+                    Print(" ".repeat(gutter)),
+                    SetForegroundColor(Color::Reset)
+                )?;
                 style = (Color::Reset, false);
             }
             if byte == cursor {
@@ -201,9 +234,15 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
             point = (x, rows.len());
         }
         rows.push(row);
+        // Vim marks a line that cannot fit below the cursor instead of showing part of it.
+        if index > current && rows.len() > height.max(point.1 + 1) {
+            rows.truncate(first_row);
+            incomplete = true;
+            break;
+        }
     }
     let skip = (point.1 + 1).saturating_sub(height);
-    let position = match (top + skip == 0, last + 1 == count && rows.len() <= height + skip) {
+    let position = match (top + skip == 0, last + 1 == count && !incomplete && rows.len() <= height + skip) {
         (true, true) => "All".into(),
         (true, false) => "Top".into(),
         (false, true) => "Bot".into(),
@@ -216,7 +255,8 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
         if let Some(row) = rows.get(y + skip) {
             frame.extend_from_slice(row);
         } else {
-            queue!(frame, SetForegroundColor(Color::Blue), Print("~"))?;
+            let marker = if incomplete { "@@@" } else { "~" };
+            queue!(frame, SetForegroundColor(Color::Blue), Print(marker))?;
         }
         queue!(frame, SetAttribute(Attribute::Reset))?;
     }

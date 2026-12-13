@@ -1,7 +1,7 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm_vim::{Mode, VimBuffer, VimEdit, VimEditor};
 use std::{
-    fs,
+    env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -25,6 +25,7 @@ impl Editor {
     pub fn open(path: &Path) -> io::Result<Self> {
         let file = fs::read_to_string(path)?;
         let crlf = file.contains("\r\n") && file.lines().count() == file.matches("\r\n").count();
+        let bytes = file.len();
         let saved = if crlf { file.replace("\r\n", "\n") } else { file };
         let mut edit = VimEdit::from_text(&saved);
         let name = path.file_name().and_then(|s| s.to_str());
@@ -44,8 +45,11 @@ impl Editor {
         options.smartcase = false;
         options.scrolloff = 1;
         edit.host_mut().scrolloff = 1;
-        edit.host_mut().name = path.display().to_string();
-        let message = format!("\"{}\" {}L, {}B", path.display(), saved.lines().count(), saved.len());
+        let display = env::home_dir()
+            .and_then(|home| path.strip_prefix(home).ok())
+            .map_or_else(|| path.to_owned(), |relative| Path::new("~").join(relative));
+        edit.host_mut().name = path.strip_prefix(env::current_dir()?).unwrap_or(&display).display().to_string();
+        let message = format!("\"{}\" {}L, {}B", display.display(), saved.lines().count(), bytes);
         Ok(Self {
             edit,
             message,

@@ -14,6 +14,38 @@ fn rapid_escape_before_command_returns_to_normal_mode() {
 }
 
 #[test]
+fn rebase_footer_separates_status_and_message_paths() {
+    let cwd = std::env::current_dir().unwrap();
+    let dir = tempfile::tempdir_in(&cwd).unwrap();
+    let path = dir.path().join("git-rebase-todo");
+    fs::write(&path, "pick abc1234 Fix\n").unwrap();
+    let mut editor = Editor::open(&path).unwrap();
+    let mut frame = Vec::new();
+    crate::screen::draw(&mut editor, (162, 55), &mut frame).unwrap();
+    let screen = String::from_utf8(frame).unwrap();
+    let relative = path.strip_prefix(&cwd).unwrap().display();
+    assert!(screen.contains(&format!("{relative:<144}1,1            All")));
+    let absolute = path.display().to_string();
+    let message_path = std::env::home_dir()
+        .filter(|home| path.starts_with(home))
+        .map_or_else(|| absolute.clone(), |home| absolute.replacen(&home.display().to_string(), "~", 1));
+    assert!(screen.contains(&format!("\"{message_path}\" 1L, 17B")));
+}
+
+#[test]
+fn rebase_screen_marks_partial_lines_and_keeps_the_filename() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("git-rebase-todo");
+    fs::write(&path, "pick abc1234 Fix\n# This comment wraps onto the next row\n").unwrap();
+    let mut editor = Editor::open(&path).unwrap();
+    let mut frame = Vec::new();
+    crate::screen::draw(&mut editor, (36, 4), &mut frame).unwrap();
+    let screen = String::from_utf8(frame).unwrap();
+    assert!(screen.contains("@@@"));
+    assert!(screen.contains("</git-rebase-todo 1,1            Top"));
+}
+
+#[test]
 fn rebase_screen_matches_vim_terminal_colors() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("git-rebase-todo");
