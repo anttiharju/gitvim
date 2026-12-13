@@ -1,4 +1,5 @@
 [package]
+publish = false
 license = "MIT"
 description = "A Vim-style terminal editor for Git commit messages and interactive rebases."
 homepage = "https://anttiharju.dev/gitvim/"
