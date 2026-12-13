@@ -1,7 +1,10 @@
-# gitvim
+# gitvim: When Vim takes longer to start than it takes to write a commit message
+
+I like Vim, but sometimes it takes tens of seconds to start.
+I want the same keys without the wait.
 
 `gitvim` is a Vim-style terminal editor for Git commit messages and interactive rebases.
-It uses a Rust editor engine and does not require Vim or a configuration file.
+It runs as a single Rust binary and needs no Vim installation or configuration file.
 
 ```sh
 git config --global core.editor gitvim
