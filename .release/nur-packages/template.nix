@@ -31,6 +31,10 @@ rustPlatform.buildRustPackage rec {
       $'name = "${PKG_REPO}"\nversion = "$${version}"'
   '';
 
+  postInstall = ''
+    ln -s "${PKG_REPO}" "$$out/bin/vim"
+  '';
+
   meta = {
     homepage = "${PKG_HOMEPAGE}";
     description = "${PKG_DESC}";
