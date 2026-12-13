@@ -7,7 +7,7 @@ repository = "https://github.com/anttiharju/gitvim"
 readme = "docs/README.md"
 name = "gitvim"
 edition = "2024"
-include = ["build.rs", "src/**", "tests/**"]
+include = ["src/**", "tests/**"]
 
 [dependencies]
 clap = { version = "4.6", features = ["cargo", "derive"] }
