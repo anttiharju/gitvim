@@ -1,5 +1,5 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use crossterm_vim::{Mode, VimBuffer, VimEdit, VimEditor};
+use host::Host;
 use std::{
     env, fs,
     io::{self, Write},
@@ -8,9 +8,13 @@ use std::{
 };
 use tempfile::NamedTempFile;
 use unicode_width::UnicodeWidthStr;
+use vimcore::{Ctx, Key, KeyResult, Mode, RegisterKind, VimBuffer, VimBufferMut, VimState, registers::UNNAMED};
+
+mod host;
 
 pub struct Editor {
-    pub edit: VimEdit,
+    pub edit: VimState,
+    pub host: Host,
     pub message: String,
     pub rebase: bool,
     path: PathBuf,
@@ -27,13 +31,13 @@ impl Editor {
         let crlf = file.contains("\r\n") && file.lines().count() == file.matches("\r\n").count();
         let bytes = file.len();
         let saved = if crlf { file.replace("\r\n", "\n") } else { file };
-        let mut edit = VimEdit::from_text(&saved);
+        let mut edit = VimState::new();
         let name = path.file_name().and_then(|s| s.to_str());
         let commit = matches!(
             name,
             Some("COMMIT_EDITMSG" | "MERGE_MSG" | "TAG_EDITMSG" | "NOTES_EDITMSG" | "SQUASH_MSG")
         );
-        let options = edit.vim_mut().options_mut();
+        let options = edit.options_mut();
         options.number = true;
         options.showcmd = true;
         options.tabstop = 8;
@@ -44,14 +48,14 @@ impl Editor {
         options.ignorecase = false;
         options.smartcase = false;
         options.scrolloff = 1;
-        edit.host_mut().scrolloff = 1;
         let display = env::home_dir()
             .and_then(|home| path.strip_prefix(home).ok())
             .map_or_else(|| path.to_owned(), |relative| Path::new("~").join(relative));
-        edit.host_mut().name = path.strip_prefix(env::current_dir()?).unwrap_or(&display).display().to_string();
+        let display_name = path.strip_prefix(env::current_dir()?).unwrap_or(&display).display().to_string();
         let message = format!("\"{}\" {}L, {}B", display.display(), saved.lines().count(), bytes);
         Ok(Self {
             edit,
+            host: Host::new(display_name, saved.clone()),
             message,
             rebase: name == Some("git-rebase-todo"),
             path: path.canonicalize()?,
@@ -61,7 +65,7 @@ impl Editor {
     }
 
     pub fn modified(&self) -> bool {
-        self.edit.text() != self.saved
+        *self.host.buffer.text() != self.saved
     }
 
     fn save(&mut self) -> io::Result<()> {
@@ -69,7 +73,7 @@ impl Editor {
         if permissions.readonly() {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        let text = self.edit.text();
+        let text = self.host.buffer.text().to_owned();
         let mut output = if self.crlf { text.replace('\n', "\r\n") } else { text.clone() };
         if !output.is_empty() && !output.ends_with('\n') {
             output.push_str(if self.crlf { "\r\n" } else { "\n" });
@@ -79,20 +83,20 @@ impl Editor {
         tmp.as_file().set_permissions(permissions)?;
         tmp.persist(&self.path)?;
         self.saved = text;
-        self.message = format!("\"{}\" {}L, {}B written", self.edit.host().name, output.lines().count(), output.len());
+        self.message = format!("\"{}\" {}L, {}B written", self.host.name, output.lines().count(), output.len());
         Ok(())
     }
 
     fn wrap_word(&mut self) {
-        let width = self.edit.vim().options.textwidth;
+        let width = self.edit.options.textwidth;
         if width == 0 {
             return;
         }
         let cursor = self.edit.cursor_offset();
-        let buf = self.edit.buffer();
+        let buf = &mut self.host.buffer;
         let row = buf.offset_to_line(cursor);
         let start = buf.line_start(row);
-        let line = buf.line(row);
+        let line = buf.line_content(row);
         let Some(prefix) = line.get(..cursor - start) else { return };
         if prefix.width() <= width || prefix.ends_with(char::is_whitespace) {
             return;
@@ -102,18 +106,22 @@ impl Editor {
         if end == 0 {
             return;
         }
-        drop(buf);
-        self.edit
-            .with_vim_ctx(|_, ctx| ctx.buf.replace_range(start + end..start + space + 1, "\n"));
+        buf.replace_range(start + end..start + space + 1, "\n");
         // The normal-mode cursor setter clamps the position to the last character.
-        self.edit.vim_mut().cursor.offset = cursor - (space - end);
+        self.edit.cursor.offset = cursor - (space - end);
     }
 
     pub fn handle(&mut self, event: Event) -> Option<ExitCode> {
         match event {
             Event::Paste(text) => {
                 self.message.clear();
-                self.edit.paste_text(&text.replace("\r\n", "\n").replace('\r', "\n"));
+                let text = text.replace("\r\n", "\n").replace('\r', "\n");
+                if matches!(self.edit.mode(), Mode::Insert | Mode::Replace) {
+                    self.insert(&text);
+                } else if !text.is_empty() {
+                    self.edit.registers.lock().unwrap().store(UNNAMED, text, RegisterKind::Charwise);
+                    self.process(Key::char('p'));
+                }
                 None
             }
             Event::Key(mut key) if key.kind != KeyEventKind::Release => {
@@ -128,10 +136,41 @@ impl Editor {
         }
     }
 
-    fn key(&mut self, key: KeyEvent) -> Option<ExitCode> {
+    fn insert(&mut self, text: &str) {
+        let mut buf = self.host.buffer.clone();
+        self.edit.record_typed_text(text);
+        self.edit.insert_text_at_cursor(
+            &mut Ctx {
+                buf: &mut buf,
+                host: &mut self.host,
+            },
+            text,
+        );
+    }
+
+    fn process(&mut self, key: Key) {
+        let mut buf = self.host.buffer.clone();
+        self.host.cursor = self.edit.cursor_offset();
+        let printable = key.printable_char();
+        if self.edit.handle_key(
+            &mut Ctx {
+                buf: &mut buf,
+                host: &mut self.host,
+            },
+            key,
+        ) == KeyResult::Unknown
+            && let Some(c) = printable
+        {
+            self.insert(&c.to_string());
+        }
+    }
+
+    fn key(&mut self, event: KeyEvent) -> Option<ExitCode> {
         self.message.clear();
-        let command = if key.code == KeyCode::Enter && self.edit.mode() == (Mode::CommandLine { prompt: ':' }) {
-            self.edit.vim().cmdline.buffer.trim()
+        let key = terminal_key(event)?;
+        let enter = key == Key::enter();
+        let command = if enter && self.edit.mode() == (Mode::CommandLine { prompt: ':' }) {
+            self.edit.cmdline.buffer.trim()
         } else {
             ""
         };
@@ -140,31 +179,66 @@ impl Editor {
         }
         let write_even_if_clean = command.starts_with('w');
         // Keep the final line terminator distinct from a new, empty line.
-        if key.code == KeyCode::Enter && self.edit.mode() == Mode::Insert && !self.edit.buffer().ends_with_newline() {
-            self.edit.with_vim_ctx(|_, ctx| ctx.buf.insert_text(ctx.buf.len(), "\n"));
+        let buf = &mut self.host.buffer;
+        if enter && self.edit.mode() == Mode::Insert && !buf.text().ends_with('\n') {
+            buf.insert_text(buf.len(), "\n");
         }
-        let typed = self.edit.mode() == Mode::Insert && matches!(key.code, KeyCode::Char(_));
-        self.edit.process_keyevent(&key);
+        let typed = self.edit.mode() == Mode::Insert && matches!(event.code, KeyCode::Char(_));
+        self.process(key);
         if typed && self.edit.mode() == Mode::Insert {
             self.wrap_word();
         }
-        if let Some(status) = self.edit.take_status() {
+        if let Some(status) = self.host.status.take() {
             self.message = status;
         }
-        let close = self.edit.close_requested();
-        if self.edit.take_save_requested()
-            && (!close || write_even_if_clean || self.modified())
+        let close = self.host.close.take();
+        if std::mem::take(&mut self.host.save_requested)
+            && (close.is_none() || write_even_if_clean || self.modified())
             && let Err(error) = self.save()
         {
             self.message = format!("Cannot write the file: {error}");
             return None;
         }
-        if close {
-            if self.edit.host().close_forced || !self.modified() {
+        if let Some(forced) = close {
+            if forced || !self.modified() {
                 return Some(ExitCode::SUCCESS);
             }
+
             self.message = "E37: No write since last change (add ! to override)".into();
         }
         None
     }
+}
+
+fn terminal_key(event: KeyEvent) -> Option<Key> {
+    let control = event.modifiers.contains(KeyModifiers::CONTROL);
+    let mut key = match event.code {
+        KeyCode::Char(c) if control => match c.to_ascii_lowercase() {
+            'm' => return Some(Key::enter()),
+            'h' => return Some(Key::backspace()),
+            '[' => return Some(Key::escape()),
+            c => Key::char(c),
+        },
+        KeyCode::Char(c) => Key::char(c),
+        KeyCode::Enter => Key::enter(),
+        KeyCode::Esc => Key::escape(),
+        KeyCode::Backspace => Key::backspace(),
+        KeyCode::Tab | KeyCode::BackTab => Key::tab(),
+        KeyCode::Delete => Key::named("delete"),
+        KeyCode::Insert => Key::named("insert"),
+        KeyCode::Left => Key::named("left"),
+        KeyCode::Right => Key::named("right"),
+        KeyCode::Up => Key::named("up"),
+        KeyCode::Down => Key::named("down"),
+        KeyCode::Home => Key::named("home"),
+        KeyCode::End => Key::named("end"),
+        KeyCode::PageUp => Key::named("pageup"),
+        KeyCode::PageDown => Key::named("pagedown"),
+        KeyCode::F(n) => Key::named(&format!("f{n}")),
+        _ => return None,
+    };
+    key.modifiers.control = control;
+    key.modifiers.shift = !control && event.modifiers.contains(KeyModifiers::SHIFT);
+    key.modifiers.platform = event.modifiers.intersects(KeyModifiers::SUPER | KeyModifiers::HYPER | KeyModifiers::META);
+    Some(key)
 }
