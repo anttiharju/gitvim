@@ -5,10 +5,10 @@ use crossterm::{
     style::{Attribute, Color, Print, SetAttribute, SetForegroundColor},
     terminal::{Clear, ClearType},
 };
-use crossterm_vim::{Mode, VimBuffer};
 use std::io::{self, Write};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 use vimcore::ops::{span_from_visual, span_from_visual_block};
+use vimcore::{Mode, VimBuffer};
 
 fn clipped(text: &str, width: usize) -> String {
     let mut left = width;
@@ -51,7 +51,7 @@ fn footer(editor: &Editor, width: usize, row: usize, col: usize, position: &str,
     let field = (width / 2).min(18).saturating_sub(3);
     let ruler = format!("{:<field$}{position:>3}", format!("{},{}", row + 1, col));
     let available = width.saturating_sub(ruler.len() + 1);
-    let name = keep_end(&format!("{}{modified}", edit.host().name), available);
+    let name = keep_end(&format!("{}{modified}", editor.host.name), available);
     let padding = width.saturating_sub(name.width() + ruler.len());
     queue!(
         out,
@@ -63,7 +63,7 @@ fn footer(editor: &Editor, width: usize, row: usize, col: usize, position: &str,
         SetAttribute(Attribute::Reset)
     )?;
     Ok(if let Mode::CommandLine { prompt } = edit.mode() {
-        let cmd = clipped(&format!("{prompt}{}", edit.vim().cmdline.buffer), width);
+        let cmd = clipped(&format!("{prompt}{}", edit.cmdline.buffer), width);
         queue!(out, Print("\r\n"), Print(&cmd))?;
         Some(cmd.width().min(width - 1))
     } else {
@@ -137,17 +137,18 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
     if height == 0 || width < 6 {
         return Ok(());
     }
-    let edit = &mut editor.edit;
-    let count = edit.buffer().lines().len();
+    let edit = &editor.edit;
+    let host = &mut editor.host;
+    let buf = &host.buffer;
+    let count = buf.line_count();
     let gutter = (count.to_string().len() + 1).max(4).min(width - 2);
-    edit.set_viewport_height(height);
-    edit.set_viewport_width(width - gutter);
-    let buf = edit.buffer();
+    host.height = height;
+    host.width = width - gutter;
     let cursor = edit.cursor_offset();
     let current = buf.offset_to_line(cursor);
-    let top = edit.scroll_top().min(current).max((current + 1).saturating_sub(height));
-    let selection = span_from_visual(edit.vim(), &*buf);
-    let block = span_from_visual_block(edit.vim(), &*buf);
+    let top = host.top.min(current).max((current + 1).saturating_sub(height));
+    let selection = span_from_visual(edit, buf);
+    let block = span_from_visual_block(edit, buf);
     let mut rows = Vec::new();
     let mut point = (gutter, 0);
     let mut last = top;
@@ -158,7 +159,7 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
         }
         last = index;
         let first_row = rows.len();
-        let line = buf.line(index);
+        let line = buf.line_content(index);
         let start = buf.line_start(index);
         let mut row = Vec::new();
         queue!(
@@ -170,7 +171,7 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
         let mut x = gutter;
         let mut column = 0;
         let mut style = (Color::Reset, false);
-        let colors = editor.rebase.then(|| rebase_colors(line));
+        let colors = editor.rebase.then(|| rebase_colors(&line));
         let selected_bytes = if let Some(block) = &block {
             index.checked_sub(block.first_line).and_then(|n| block.rows.get(n)).cloned()
         } else {
@@ -209,7 +210,7 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
                 Color::Reset
             };
             let selected = selected_bytes.as_ref().is_some_and(|range| range.contains(&byte))
-                || edit.host().current_highlight.as_ref().is_some_and(|range| range.contains(&byte));
+                || host.current_highlight.as_ref().is_some_and(|range| range.contains(&byte));
             if style != (color, selected) {
                 queue!(row, SetAttribute(Attribute::Reset), SetForegroundColor(color))?;
                 if selected {
@@ -260,13 +261,12 @@ pub fn draw(editor: &mut Editor, size: (u16, u16), out: &mut impl Write) -> io::
         }
         queue!(frame, SetAttribute(Attribute::Reset))?;
     }
-    let col = if buf.line(current).is_empty() && edit.mode() == Mode::Normal {
+    let col = if buf.line_start(current) == buf.line_end(current) && edit.mode() == Mode::Normal {
         0
     } else {
         cursor - buf.line_start(current) + 1
     };
     queue!(frame, MoveTo(0, height as u16), Clear(ClearType::FromCursorDown))?;
-    drop(buf);
     let (x, y) = match footer(editor, width, current, col, &position, &mut frame)? {
         Some(x) => (x, height + 1),
         None => (point.0, point.1 - skip),
