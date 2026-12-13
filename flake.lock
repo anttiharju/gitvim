@@ -44,11 +44,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797152266,
-        "narHash": "sha256-A7C+sDMdf8uMQksfmxZjlyFVuFG2cdSib99s48oaiZc=",
+        "lastModified": 1797157437,
+        "narHash": "sha256-SjgIUHzPI48F02oEmLMqMFtxLahac93UoQfa8pjOKEs=",
         "owner": "anttiharju",
         "repo": "nur-packages",
-        "rev": "3683d4836205e6d1a6b7688800aa873b698c0e2f",
+        "rev": "16f8e0a82fbaaa3ed14d644e452bca307476f139",
         "type": "github"
       },
       "original": {
