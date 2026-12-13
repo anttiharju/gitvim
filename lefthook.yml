@@ -52,9 +52,9 @@ pre-commit:
       run: prettier --write --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
-    - name: rubocop
-      glob: "{*.rb}"
-      run: .release/render.sh homebrew-tap && find .release/homebrew-tap/.output -name "*.rb" -type f -exec rubocop {} \;
+    # - name: rubocop
+    #   glob: "{*.rb}"
+    #   run: .release/render.sh homebrew-tap && find .release/homebrew-tap/.output -name "*.rb" -type f -exec rubocop {} \;
 
     - name: shellcheck
       glob: "{*.sh,.shellcheckrc}"

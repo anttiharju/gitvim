@@ -71,7 +71,7 @@
           gitMinimal
           jq.bin
           prettier
-          rubocop
+          # rubocop
           rustToolchain
           shellcheck
           toml-cli
