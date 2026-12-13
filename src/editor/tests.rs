@@ -2,6 +2,28 @@ use super::*;
 use tempfile::tempdir;
 
 #[test]
+fn buffer_and_host_meet_vimcore_contracts() {
+    let mut host = Host::new(String::new(), String::new());
+    let mut buffer = host.buffer.clone();
+    vimcore::tck::buffer_edit_contract(&mut buffer).unwrap();
+    vimcore::tck::engine_smoke_contract(&mut buffer, &mut host).unwrap();
+}
+
+#[test]
+fn undo_and_redo_restore_a_pasted_insert_as_one_change() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("COMMIT_EDITMSG");
+    fs::write(&path, "fix\n").unwrap();
+    let mut editor = Editor::open(&path).unwrap();
+    keys(&mut editor, "A: ");
+    editor.handle(Event::Paste("one\r\ntwo".into()));
+    keys(&mut editor, "\x1bu");
+    assert!(!editor.modified());
+    editor.handle(Event::Key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL)));
+    assert_eq!(&*editor.host.buffer.text(), "fix: one\ntwo\n");
+}
+
+#[test]
 fn rapid_escape_before_command_returns_to_normal_mode() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("COMMIT_EDITMSG");
@@ -151,5 +173,5 @@ fn failed_write_keeps_editor_open() {
     fs::remove_file(path).unwrap();
     assert_eq!(keys(&mut editor, "iFix\x1b:wq\n"), None);
     assert!(editor.message.contains("Cannot write"));
-    assert_eq!(editor.edit.text(), "Fix");
+    assert_eq!(&*editor.host.buffer.text(), "Fix");
 }
