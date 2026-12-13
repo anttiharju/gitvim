@@ -6,7 +6,7 @@ I want the same keys without the wait.
 `gitvim` is a Vim-style terminal editor for Git commit messages and interactive rebases.
 It runs as a single Rust binary and needs no Vim installation or configuration file.
 
-`-V` and `--version` show the version and UTC build time. The NUR package uses the source commit time instead.
+`-V` and `--version` show the version and the UTC timestamp of the latest source commit.
 
 ```sh
 git config --global core.editor gitvim
