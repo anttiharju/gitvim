@@ -5,6 +5,7 @@ I want the same keys without the wait.
 
 `gitvim` is a Vim-style terminal editor for Git commit messages and interactive rebases.
 It runs as a single Rust binary and needs no Vim installation or configuration file.
+The Nix package provides `gitvim` and `vim`. Both commands start gitvim.
 
 ```sh
 git config --global core.editor gitvim
