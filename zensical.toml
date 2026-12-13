@@ -1,6 +1,6 @@
 [project]
-site_name = "rust-starter"
-repo_url = "https://github.com/anttiharju/rust-starter"
+site_name = "gitvim"
+repo_url = "https://github.com/anttiharju/gitvim"
 edit_uri = "edit/main/docs/"
 
 [project.theme]

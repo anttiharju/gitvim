@@ -1,5 +1,5 @@
 {
-  description = "Rust development environment for rust-starter";
+  description = "Rust development environment for gitvim";
 
   nixConfig.extra-substituters = [
     "https://nix-community.cachix.org"
