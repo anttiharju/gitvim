@@ -1,4 +1,4 @@
-# gitvim: When Vim takes longer to start than it takes to write a commit message
+# gitvim
 
 I like Vim, but sometimes it takes tens of seconds to start.
 I want the same keys without the wait.
