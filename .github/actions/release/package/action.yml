@@ -4,9 +4,6 @@ inputs:
   repository:
     description: Downstream repository name without the owner
     required: true
-  name-field:
-    description: Workflow input for the source repository name
-    required: true
   version:
     description: Release version without the v prefix
     required: true
@@ -32,8 +29,7 @@ runs:
       env:
         GH_TOKEN: ${{ steps.dispatch.outputs.token }}
         repository: ${{ inputs.repository }}
-        name_field: ${{ inputs.name-field }}
         version: ${{ inputs.version }}
       run: |
         gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/$repository" \
-          -f "$name_field=${GITHUB_REPOSITORY#*/}" -f version="$version"
+          -f repository="${GITHUB_REPOSITORY#*/}" -f version="$version"

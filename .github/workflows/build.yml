@@ -59,7 +59,6 @@ jobs:
         uses: $/.github/actions/release/package
         with:
           repository: homebrew-tap
-          name-field: formula
           version: ${{ needs.plan.outputs.version }}
           client-id: ${{ vars.ANTTIHARJU_BOT_ID }}
           private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
@@ -68,7 +67,6 @@ jobs:
         uses: $/.github/actions/release/package
         with:
           repository: nur-packages
-          name-field: package
           version: ${{ needs.plan.outputs.version }}
           client-id: ${{ vars.ANTTIHARJU_BOT_ID }}
           private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
