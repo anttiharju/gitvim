@@ -1,0 +1,35 @@
+name: Dispatch package updates
+description: Ask each package repository to pull the published release
+inputs:
+  version:
+    description: Release version without the v prefix
+    required: true
+  client-id:
+    description: GitHub App client ID
+    required: true
+  private-key:
+    description: GitHub App private key
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Create dispatch token
+      id: dispatch
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        repositories: homebrew-tap,nur-packages
+        permission-actions: write
+    - name: Dispatch updates
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.dispatch.outputs.token }}
+        version: ${{ inputs.version }}
+      run: |
+        status=0
+        for target in .release/*/; do
+          gh workflow run update.yml --repo "$GITHUB_REPOSITORY_OWNER/$(basename "$target")" \
+            -f package="${GITHUB_REPOSITORY#*/}" -f version="$version" || status=1
+        done
+        exit "$status"

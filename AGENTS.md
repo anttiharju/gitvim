@@ -4,4 +4,6 @@
 - If you need other Git checkouts, put them in `./.tmp/`.
 
 Each nonhidden directory in `.release/` names a downstream repository under the same GitHub owner.
-The release job in `.github/workflows/build.yml` updates these repositories.
+After publication, the release job dispatches `update.yml` in each repository.
+The GitHub App needs Actions write access to both repositories.
+Each workflow checks out `v<version>` and runs `.release/render.sh <repository> --output <absolute-path>` in the CI container.
