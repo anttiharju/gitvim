@@ -56,7 +56,7 @@ jobs:
           gh release edit "$tag" --draft=false
 
       - name: Homebrew tap
-        uses: $/.github/actions/release/package
+        uses: $/.github/actions/release/publish
         with:
           repository: homebrew-tap
           version: ${{ needs.plan.outputs.version }}
@@ -64,7 +64,7 @@ jobs:
           private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
 
       - name: Nix User Repository
-        uses: $/.github/actions/release/package
+        uses: $/.github/actions/release/publish
         with:
           repository: nur-packages
           version: ${{ needs.plan.outputs.version }}

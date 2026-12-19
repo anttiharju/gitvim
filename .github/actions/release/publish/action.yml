@@ -1,5 +1,5 @@
-name: Dispatch package update
-description: Ask one package repository to pull the published release
+name: Publish
+description: Dispatch the publish workflow in one downstream repository
 inputs:
   repository:
     description: Downstream repository name without the owner
