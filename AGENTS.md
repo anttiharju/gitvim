@@ -7,4 +7,5 @@ Each nonhidden directory in `.release/` names a downstream repository under the 
 After publication, the release job dispatches `package.yml` with the package name and version.
 The GitHub App needs Actions write access to both repositories.
 Each workflow checks out `v<version>` and runs `.release/render.sh <repository> --output <absolute-path>` in the CI container.
-`render.sh` gets the repository from `origin` and the commit from the tag, so the workflow sets no environment variables.
+`render.sh` gets the repository from `origin` and the commit from the tag.
+For older tags, the receivers omit `GITHUB_REPOSITORY` and `GITHUB_SHA` from the environment of `render.sh` only.
