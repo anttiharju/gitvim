@@ -33,7 +33,7 @@ runs:
       run: |
         status=0
         for target in .release/*/; do
-          gh workflow run update.yml --repo "$GITHUB_REPOSITORY_OWNER/$(basename "$target")" \
+          gh workflow run package.yml --repo "$GITHUB_REPOSITORY_OWNER/$(basename "$target")" \
             -f package="${GITHUB_REPOSITORY#*/}" -f version="$version" -f container="$container" || status=1
         done
         exit "$status"
