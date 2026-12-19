@@ -1,6 +1,9 @@
 name: Dispatch package updates
 description: Ask each package repository to pull the published release
 inputs:
+  container:
+    description: CI image from the release plan
+    required: true
   version:
     description: Release version without the v prefix
     required: true
@@ -25,11 +28,12 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ steps.dispatch.outputs.token }}
+        container: ${{ inputs.container }}
         version: ${{ inputs.version }}
       run: |
         status=0
         for target in .release/*/; do
           gh workflow run update.yml --repo "$GITHUB_REPOSITORY_OWNER/$(basename "$target")" \
-            -f package="${GITHUB_REPOSITORY#*/}" -f version="$version" || status=1
+            -f package="${GITHUB_REPOSITORY#*/}" -f version="$version" -f container="$container" || status=1
         done
         exit "$status"

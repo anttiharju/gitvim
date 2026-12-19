@@ -59,5 +59,6 @@ jobs:
         uses: $/.github/actions/release/packages
         with:
           version: ${{ needs.plan.outputs.version }}
+          container: ${{ needs.plan.outputs.container }}
           client-id: ${{ vars.ANTTIHARJU_BOT_ID }}
           private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
