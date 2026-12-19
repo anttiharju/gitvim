@@ -5,14 +5,14 @@ cache() {
   echo "export $1=\"$2\""
 }
 
-repo="${GITHUB_REPOSITORY##*/}"
+repo="${REPOSITORY##*/}"
 cache PKG_FILENAME "default"
 cache PKG_EXTENSION nix
 cache PKG_REPO "$repo"
 cache PKG_VERSION "$VERSION"
-cache PKG_OWNER "${GITHUB_REPOSITORY%%/*}"
-cache PKG_REV "$GITHUB_SHA"
-sha256="$(nix-prefetch-url --quiet --unpack "https://github.com/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz")"
+cache PKG_OWNER "${REPOSITORY%%/*}"
+cache PKG_REV "$COMMIT"
+sha256="$(nix-prefetch-url --quiet --unpack "https://github.com/$REPOSITORY/archive/$COMMIT.tar.gz")"
 hash="$(nix hash convert --hash-algo sha256 --to sri "$sha256")"
 cache PKG_HASH "$hash"
 homepage="$(gh api "repos/{owner}/{repo}" --jq 'if (.homepage | length) > 0 then .homepage else .html_url end')"
