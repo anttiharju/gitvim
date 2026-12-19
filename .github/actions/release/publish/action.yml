@@ -1,0 +1,35 @@
+name: Publish
+description: Dispatch the publish workflow in one downstream repository
+inputs:
+  repository:
+    description: Downstream repository name without the owner
+    required: true
+  version:
+    description: Release version without the v prefix
+    required: true
+  client-id:
+    description: GitHub App client ID
+    required: true
+  private-key:
+    description: GitHub App private key
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Create dispatch token
+      id: dispatch
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        repositories: ${{ inputs.repository }}
+        permission-actions: write
+    - name: Dispatch update
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.dispatch.outputs.token }}
+        repository: ${{ inputs.repository }}
+        version: ${{ inputs.version }}
+      run: |
+        gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/$repository" \
+          -f repository="${GITHUB_REPOSITORY#*/}" -f version="$version"

@@ -33,7 +33,7 @@ infer_repository() {
   owner="$(basename "$temp")"
 
   repo="$(basename --suffix .git "$remote_url")"
-  export GITHUB_REPOSITORY="$owner/$repo"
+  export REPOSITORY="$owner/$repo"
 }
 
 # Setup env
@@ -47,12 +47,10 @@ fi
 if [[ "$CHECKSUM_MODE" = local ]]; then
   export NO_CACHE=1
 fi
-if [[ -z "${GITHUB_SHA:-}" ]]; then
-  GITHUB_SHA="$(git rev-parse "${tag:-HEAD}^{commit}")"
-  export GITHUB_SHA
-fi
-
-[[ -z "${GITHUB_REPOSITORY:-}" ]] && infer_repository
+# Use the checkout, not GITHUB_*, because downstream workflows also run this script.
+COMMIT="$(git rev-parse "${tag:-HEAD}^{commit}")"
+export COMMIT
+infer_repository
 
 # Paths
 cache_file="$pkg/values.cache"
@@ -65,7 +63,7 @@ calculate_key() {
   content=$(git log -1 --format=%H -- "$repo_root/.release/$pkg" "$repo_root/.release/render.sh")
   tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "no_tag")
   if [[ "$pkg" == nur-packages ]]; then
-    content="$content-$GITHUB_SHA"
+    content="$content-$COMMIT"
   fi
   echo "$tag-$content-$CHECKSUM_MODE"
 }
