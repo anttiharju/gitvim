@@ -49,7 +49,6 @@ jobs:
         uses: $/.github/actions/release/documentation
 
       - name: Lock release immutability
-        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           tag: "v${{ needs.plan.outputs.version }}"
@@ -57,7 +56,6 @@ jobs:
           gh release edit "$tag" --draft=false
 
       - name: Homebrew tap
-        if: steps.publish.outcome == 'success' && !cancelled()
         uses: $/.github/actions/release/package
         with:
           repository: homebrew-tap
@@ -66,7 +64,6 @@ jobs:
           private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
 
       - name: Nix User Repository
-        if: steps.publish.outcome == 'success' && !cancelled()
         uses: $/.github/actions/release/package
         with:
           repository: nur-packages
