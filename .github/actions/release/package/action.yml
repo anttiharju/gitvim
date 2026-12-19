@@ -31,5 +31,5 @@ runs:
         repository: ${{ inputs.repository }}
         version: ${{ inputs.version }}
       run: |
-        gh workflow run package.yml --repo "$GITHUB_REPOSITORY_OWNER/$repository" \
+        gh workflow run publish.yml --repo "$GITHUB_REPOSITORY_OWNER/$repository" \
           -f package="${GITHUB_REPOSITORY#*/}" -f version="$version"
