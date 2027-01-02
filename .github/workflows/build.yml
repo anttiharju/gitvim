@@ -34,8 +34,6 @@ jobs:
       pages: write
       contents: write
       id-token: write
-    env:
-      CHECKSUM_MODE: local
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -47,20 +45,6 @@ jobs:
         with:
           version: ${{ needs.plan.outputs.version }}
 
-      - name: Nix User Repository
-        uses: $/.github/actions/release/nur-packages
-        with:
-          version: ${{ needs.plan.outputs.version }}
-          anttiharju-bot-id: ${{ vars.ANTTIHARJU_BOT_ID }}
-          anttiharju-bot-private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
-
-      - name: Homebrew tap
-        uses: $/.github/actions/release/homebrew-tap
-        with:
-          version: ${{ needs.plan.outputs.version }}
-          anttiharju-bot-id: ${{ vars.ANTTIHARJU_BOT_ID }}
-          anttiharju-bot-private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
-
       - name: Documentation
         uses: $/.github/actions/release/documentation
 
@@ -70,3 +54,19 @@ jobs:
           tag: "v${{ needs.plan.outputs.version }}"
         run: |
           gh release edit "$tag" --draft=false
+
+      - name: Homebrew tap
+        uses: $/.github/actions/release/publish
+        with:
+          repository: homebrew-tap
+          version: ${{ needs.plan.outputs.version }}
+          client-id: ${{ vars.ANTTIHARJU_BOT_ID }}
+          private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
+
+      - name: Nix User Repository
+        uses: $/.github/actions/release/publish
+        with:
+          repository: nur-packages
+          version: ${{ needs.plan.outputs.version }}
+          client-id: ${{ vars.ANTTIHARJU_BOT_ID }}
+          private-key: ${{ secrets.ANTTIHARJU_BOT_PRIVATE_KEY }}
